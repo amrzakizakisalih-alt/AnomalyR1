@@ -1,5 +1,7 @@
 # AnomalyR1
 
+> **Note:** This repository is a fork of [chaoyuhao/AnomalyR1](https://github.com/chaoyuhao/AnomalyR1), extended with a standalone inference script (`model_test.py`) supporting zero-shot, 1-shot reference comparison, and multiple-choice anomaly classification.
+
 ---
 
 ## Introduction
@@ -14,6 +16,81 @@ The system is capable of identifying and describing abnormal patterns in complex
 conda create -n anomaly-r1 python=3.10
 conda activate anomaly-r1
 bash setup.sh
+```
+
+## Inference (`model_test.py`)
+
+You can run single-image or reference-based (1-shot) anomaly detection directly using `open-r1-multimodal/src/open_r1/model_test.py`. By default, the script loads the checkpoint from `checkpoints/AnomalyR1` and saves the extracted reasoning (`<think>`) and final prediction (`<answer>`) into a JSON file.
+
+### 1. Zero-Shot Anomaly Detection (Open-Ended)
+
+Run inference on a single test image without a reference image:
+
+```bash
+python open-r1-multimodal/src/open_r1/model_test.py \
+  --image_path dataset/MMAD/DS-MVTec/cable/image/bent_wire/000.png \
+  --question "Is there any defect in this product? If yes, describe it." \
+  --max_new_tokens 256 \
+  --output_file res_cable_bent.json
+```
+
+### 2. 1-Shot Anomaly Detection (With Reference Image)
+
+Provide a normal reference image via `--ref_image` to compare against the test image:
+
+* **Open-ended comparison:**
+  ```bash
+  python open-r1-multimodal/src/open_r1/model_test.py \
+    --ref_image images/objet_normal.jpeg \
+    --image_path images/objet_defectueux.jpeg \
+    --question "Compare the test image with the reference normal image. Is there any defect? If yes, describe it." \
+    --max_new_tokens 256 \
+    --output_file res_boite_1shot.json
+  ```
+
+* **Default Binary Multiple-Choice Mode (`mode=choice`):**
+  Omitting `--question` runs the default defect presence check (`"Is there any defect in the object?"`) in multiple-choice mode:
+  ```bash
+  python open-r1-multimodal/src/open_r1/model_test.py \
+    --ref_image dataset/MMAD/DS-MVTec/bottle/image/good/000.png \
+    --image_path dataset/MMAD/DS-MVTec/bottle/image/broken_large/000.png \
+    --max_new_tokens 160 \
+    --output_file res_bottle_broken_1shot.json
+  ```
+
+* **Custom Defect Classification (`--options`):**
+  Pass custom multiple-choice candidates using `--options` to classify the defect type:
+  ```bash
+  python open-r1-multimodal/src/open_r1/model_test.py \
+    --ref_image dataset/MMAD/DS-MVTec/bottle/image/good/000.png \
+    --image_path dataset/MMAD/DS-MVTec/bottle/image/broken_large/000.png \
+    --question "There is a defect in the object. What is the type of the defect?" \
+    --options "A. Foggy appearance." "B. Color fading." "C. Broken large." "D. Scratched surface." \
+    --max_new_tokens 160 \
+    --output_file res_bottle_type_1shot.json
+  ```
+
+### CLI Arguments Summary
+
+| Argument | Description |
+| :--- | :--- |
+| `--image_path` | Path to the test image to inspect (required). |
+| `--ref_image` | Path to one or more normal reference images for few-shot comparison (optional). |
+| `--question` | Prompt question asked to the model. Defaults to `"Is there any defect in the object?"` in choice mode. |
+| `--options` | Space-separated list of multiple-choice answers (e.g., `"A. ..." "B. ..."`). Enables `mode=choice`. |
+| `--max_new_tokens` | Maximum number of tokens generated for thinking and answer (e.g., `160` or `256`). |
+| `--output_file` | Output JSON file path where results are saved. |
+
+### Example Output Format
+
+The model outputs a structured chain-of-thought reasoning block followed by the extracted answer, which is saved to `--output_file`:
+
+```text
+--- Extracted Thinking ---
+The defect in the test image appears to be a large, irregular break or crack in the surface of the object. This is evident from the jagged edge and the separation of the two parts of the object. Therefore, the correct answer is C.
+
+--- Extracted Answer ---
+C
 ```
 
 ## Training
@@ -75,7 +152,7 @@ Thanks to MMAD and VLM-R1, great works in the field of anomaly detection and vis
 
 ## Citation
 
-```bibletex
+```bibtex
 @misc{chao2025anomalyr1grpobasedendtoendmllm,
       title={AnomalyR1: A GRPO-based End-to-end MLLM for Industrial Anomaly Detection}, 
       author={Yuhao Chao and Jie Liu and Jie Tang and Gangshan Wu},
